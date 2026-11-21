@@ -127,6 +127,8 @@ export default function FleetView() {
       setError(e.message || "Network error");
     }
     setSyncingDates(false);
+    // The result is shown at the top of the page, while the button is down the list: take the Admin to it so it is not missed.
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   async function save() {
