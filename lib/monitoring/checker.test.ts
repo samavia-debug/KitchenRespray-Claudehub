@@ -65,3 +65,10 @@ describe("extractLinks", () => {
     expect(() => extractLinks(html, base)).not.toThrow();
   });
 });
+
+describe("detectLikelyBlocked: Hostinger", () => {
+  it("flags Hostinger's 403 'Checking your browser' page", () => {
+    const headers = new Headers({ server: "hcdn" });
+    expect(detectLikelyBlocked(403, headers, "<title>Checking your browser before accessing. Just a moment...</title>")).toBe(true);
+  });
+});

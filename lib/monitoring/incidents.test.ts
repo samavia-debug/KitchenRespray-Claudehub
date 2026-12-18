@@ -69,3 +69,21 @@ describe("formatDuration", () => {
     expect(formatDuration(future, null)).toBe("0m");
   });
 });
+
+describe("decideIncidentAction: needs two bad checks", () => {
+  it("does not open on a single critical reading after a good one", () => {
+    expect(decideIncidentAction("critical", false, "healthy")).toEqual({ type: "none" });
+  });
+
+  it("opens when the check before was critical too", () => {
+    expect(decideIncidentAction("critical", false, "critical")).toEqual({ type: "open", severity: "critical" });
+  });
+
+  it("opens straight away for offline, which the checker has already confirmed with a second try", () => {
+    expect(decideIncidentAction("offline", false, "healthy")).toEqual({ type: "open", severity: "offline" });
+  });
+
+  it("waits for a second bad check on a brand-new site too", () => {
+    expect(decideIncidentAction("critical", false, null)).toEqual({ type: "none" });
+  });
+});

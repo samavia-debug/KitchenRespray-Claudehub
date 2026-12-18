@@ -90,3 +90,13 @@ describe("sslDaysRemaining", () => {
     expect(sslDaysRemaining(iso)).toBeLessThan(0);
   });
 });
+
+describe("computeWebsiteStatus: slow and blocked sites", () => {
+  it("is attention, not offline, when the site only answered on a second try", () => {
+    expect(computeWebsiteStatus(check({ error_message: "Slow: took over 10s to answer; a second try answered in 900ms", response_time_ms: 900 }))).toBe("attention");
+  });
+
+  it("is attention when the monitor is likely being blocked", () => {
+    expect(computeWebsiteStatus(check({ http_status: 403, likely_blocked: true }))).toBe("attention");
+  });
+});

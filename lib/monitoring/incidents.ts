@@ -12,11 +12,20 @@ export type IncidentAction =
  * that incident record? Kept separate from the DB read/write so the
  * open/continue/resolve logic can be tested without a database.
  */
-export function decideIncidentAction(status: WebsiteStatus, hasOpenIncident: boolean): IncidentAction {
+export function decideIncidentAction(
+  status: WebsiteStatus,
+  hasOpenIncident: boolean,
+  previousStatus?: WebsiteStatus | null
+): IncidentAction {
   const isIncidentWorthy = status === "critical" || status === "offline";
 
   if (isIncidentWorthy) {
     if (hasOpenIncident) return { type: "continue" };
+    // One slow or critical reading isn't worth waking anyone: open (and notify) only when the
+    // check before was bad too. "Offline" is already confirmed by a second try in the checker,
+    // so it opens straight away. Without a previous status (older callers) it opens as before.
+    const previousBad = previousStatus === "critical" || previousStatus === "offline";
+    if (status === "critical" && previousStatus !== undefined && !previousBad) return { type: "none" };
     return { type: "open", severity: status as "critical" | "offline" };
   }
 

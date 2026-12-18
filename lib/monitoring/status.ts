@@ -1,4 +1,5 @@
 import type { HealthCheck, WebsiteStatus } from "./types";
+import { SLOW_PREFIX } from "./slow";
 
 const CRITICAL_RESPONSE_MS = 5000;
 const ATTENTION_RESPONSE_MS = 2000;
@@ -42,6 +43,9 @@ export function computeWebsiteStatus(
     return "critical";
 
   if (sslDays !== null && sslDays <= ATTENTION_SSL_DAYS) return "attention";
+  // Answered only on a second try (see checkWebsiteHealth), or the monitor is being blocked.
+  if (latestCheck.error_message?.startsWith(SLOW_PREFIX)) return "attention";
+  if (latestCheck.likely_blocked) return "attention";
   if (
     latestCheck.response_time_ms !== null &&
     latestCheck.response_time_ms > ATTENTION_RESPONSE_MS

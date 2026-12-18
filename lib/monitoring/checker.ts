@@ -1,4 +1,5 @@
 import * as tls from "node:tls";
+import { SLOW_PREFIX } from "./slow";
 
 const HTTP_TIMEOUT_MS = 10_000;
 const TLS_TIMEOUT_MS = 8_000;
@@ -36,9 +37,11 @@ export function detectLikelyBlocked(status: number | null, headers: Headers | nu
     headers?.has("cf-mitigated"),
     headers?.has("x-sucuri-id"),
     via.includes("sucuri"),
-    /access denied|attention required|please verify you are a human|automated (requests|access)|blocked by/i.test(
+    /access denied|attention required|please verify you are a human|automated (requests|access)|blocked by|checking your browser before accessing/i.test(
       bodySnippet
     ),
+    // Hostinger's CDN answers bots with a 403 "Checking your browser" page.
+    server === "hcdn" && status === 403,
     body.includes("cloudflare") && (status === 403 || status === 503),
   ];
 
@@ -137,10 +140,25 @@ function checkSsl(domain: string): Promise<{ sslValid: boolean | null; sslExpire
   });
 }
 
-/** Probes a domain's HTTP availability and SSL certificate. Node runtime only. */
+
+/**
+ * Probes a domain's HTTP availability and SSL certificate (side by side). Node runtime only.
+ *
+ * A timeout gets one immediate second try before the site counts as down. Most of the sites are
+ * WordPress behind a page cache: when the cached copy has expired the server can take 10+ seconds
+ * to build the page, and that first slow request refreshes the cache, so the second try is quick.
+ * Such a site is recorded as up but slow (error message starting with SLOW_PREFIX), not offline.
+ */
 export async function checkWebsiteHealth(domain: string): Promise<HealthCheckResult> {
-  const http = await checkHttp(domain);
-  const ssl = await checkSsl(domain);
+  const [first, ssl] = await Promise.all([checkHttp(domain), checkSsl(domain)]);
+  let http = first;
+  if (first.httpStatus === null && first.errorMessage?.startsWith("Timed out")) {
+    const second = await checkHttp(domain);
+    http =
+      second.httpStatus !== null && second.isUp
+        ? { ...second, errorMessage: `${SLOW_PREFIX} took over ${HTTP_TIMEOUT_MS / 1000}s to answer; a second try answered in ${second.responseTimeMs}ms` }
+        : { ...second, errorMessage: `${second.errorMessage || `HTTP ${second.httpStatus}`} (second try, after a ${HTTP_TIMEOUT_MS / 1000}s timeout)` };
+  }
 
   return {
     isUp: http.isUp,

@@ -14,6 +14,15 @@ export async function runAndRecordCheck(websiteId: string, domain: string) {
   const result = await checkWebsiteHealth(domain);
   const service = createServiceClient();
 
+  // The check before this one, so a single bad reading doesn't open an incident on its own.
+  const { data: previous } = await service
+    .from("website_health_checks")
+    .select("*")
+    .eq("website_id", websiteId)
+    .order("checked_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
   const { data, error } = await service
     .from("website_health_checks")
     .insert({
@@ -31,7 +40,7 @@ export async function runAndRecordCheck(websiteId: string, domain: string) {
 
   if (error) throw new Error(`Failed to record health check: ${error.message}`);
 
-  await syncIncidentState(service, websiteId, domain, data as HealthCheck);
+  await syncIncidentState(service, websiteId, domain, data as HealthCheck, (previous as HealthCheck | null) ?? null);
 
   return data;
 }
@@ -50,10 +59,12 @@ async function syncIncidentState(
   service: ReturnType<typeof createServiceClient>,
   websiteId: string,
   domain: string,
-  check: HealthCheck
+  check: HealthCheck,
+  previous: HealthCheck | null
 ) {
   try {
     const status = computeWebsiteStatus(check);
+    const previousStatus = previous ? computeWebsiteStatus(previous) : null;
 
     const { data: openIncident } = await service
       .from("incidents")
@@ -62,7 +73,7 @@ async function syncIncidentState(
       .is("resolved_at", null)
       .maybeSingle();
 
-    const action = decideIncidentAction(status, !!openIncident);
+    const action = decideIncidentAction(status, !!openIncident, previousStatus);
 
     if (action.type === "open") {
       await service.from("incidents").insert({

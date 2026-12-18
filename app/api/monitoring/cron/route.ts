@@ -22,8 +22,10 @@ const MAX_DURATION_MS = 24_000;
 // Skip the security scan once less than this much of the budget remains (a batch can take 15 s).
 const SECURITY_SCAN_STALE_HOURS = 6;
 const MIN_SECURITY_BUDGET_MS = 10_000;
-// A batch of health checks (a site can take 10 s to answer) is only started with this much left.
-const MIN_CHECK_BATCH_BUDGET_MS = 8_000;
+// A batch of health checks is only started with this much left: a slow site can take 10 s, plus
+// a 10 s second try (see checkWebsiteHealth), so the first batch always runs and a later one only
+// when it can still finish in time.
+const MIN_CHECK_BATCH_BUDGET_MS = 20_000;
 // The Google pass starts with at least this much left, and stops starting new batches shortly before the end.
 const MIN_SYNC_BUDGET_MS = 8_000;
 const GOOGLE_STOP_MARGIN_MS = 4_000;
